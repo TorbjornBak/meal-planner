@@ -295,6 +295,107 @@ table {
   height: 100%;
   object-fit: cover;
 }
+/* The bar above the library: layout toggle on the left, sort on the right. */
+.recipe-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0;
+}
+.view-toggle {
+  display: inline-flex;
+}
+.view-toggle button {
+  min-height: 40px;
+  padding: 0.35rem 0.75rem;
+  color: var(--muted);
+}
+.view-toggle button:first-child {
+  border-radius: 8px 0 0 8px;
+}
+.view-toggle button:last-child {
+  border-radius: 0 8px 8px 0;
+  margin-left: -1px;
+}
+.view-toggle button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
+  color: var(--accent);
+  font-weight: 600;
+  position: relative; /* its accent border sits over the neighbour's */
+}
+
+/* Library grid: breaks out of the 780px column like the plan calendar, so a
+   row holds four cards on a desktop, three on a laptop, fewer on a phone —
+   each one wide enough for the same facts the list row carries. */
+.recipe-grid-page {
+  position: relative;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(1120px, calc(100vw - 2rem));
+}
+.recipe-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 1rem;
+}
+.recipe-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0;
+  min-width: 0;
+}
+.recipe-cell-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  overflow: hidden;
+}
+.recipe-cell-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.recipe-cell-thumb .recipe-thumb-empty {
+  font-size: 2.5rem;
+}
+.recipe-cell-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.25rem;
+  overflow-wrap: anywhere;
+}
+.recipe-cell-title > button:first-child {
+  padding: 0 0.25rem;
+  min-height: 0;
+}
+.recipe-cell-meta {
+  font-size: 0.95em;
+}
+.recipe-cell-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+}
+.recipe-cell-actions {
+  margin-top: auto;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
 /* Stand-in for recipes with no photo — keeps rows and cells the same height. */
 .recipe-thumb-empty {
   font-size: 1.5rem;
@@ -696,7 +797,8 @@ table {
   .container {
     padding: 0.75rem;
   }
-  .calendar-page {
+  .calendar-page,
+  .recipe-grid-page {
     width: 100%;
     left: 0;
     transform: none;
