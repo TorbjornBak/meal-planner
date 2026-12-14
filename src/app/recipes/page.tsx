@@ -124,6 +124,15 @@ function cookTimeLabel(recipe: Recipe): string | null {
  */
 type SortOrder = "favorites" | "leastRecent";
 
+/**
+ * How the library is laid out. The list is the default — it reads top to
+ * bottom like a shelf — and the grid is for browsing by picture. Remembered
+ * per browser, because it's a preference about this screen, not about the
+ * household.
+ */
+type LibraryView = "list" | "grid";
+const VIEW_STORAGE_KEY = "recipes.view";
+
 interface Ingredient {
   name: string;
 }
@@ -175,6 +184,25 @@ export default function RecipesPage() {
   // What it's made of (§2d). "Any" by default — the library's job is to show
   // you everything until you say otherwise.
   const [category, setCategory] = useState<CategoryFilter>("ANY");
+  const [view, setView] = useState<LibraryView>("list");
+
+  // Read after mount rather than in the initial state, so the server render
+  // and the first client render agree.
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(VIEW_STORAGE_KEY) === "grid") setView("grid");
+    } catch {
+      // Storage blocked (private mode etc.) — the list it is.
+    }
+  }, []);
+  function chooseView(v: LibraryView) {
+    setView(v);
+    try {
+      localStorage.setItem(VIEW_STORAGE_KEY, v);
+    } catch {
+      // Not remembered, but still switched.
+    }
+  }
 
   // Read once per render rather than per row, so a list rendered across
   // midnight can't age half its recipes by a week mid-paint.
@@ -316,6 +344,111 @@ export default function RecipesPage() {
     setPlan((p) => (p ? { ...p, slots: [...p.slots, slot] } : p));
   }
 
+  function startRename(r: Recipe) {
+    setEditingId(r.id);
+    setEditName(r.name);
+  }
+
+  // The pieces both layouts share. Plain render functions rather than nested
+  // components: a component declared in here would be a new type every render
+  // and remount — and the rename input would lose focus on each keystroke.
+
+  function thumb(r: Recipe, className: string) {
+    const src = recipeImageSrc(r);
+    return (
+      // Decorative: the recipe name beside it is the real link.
+      <Link href={`/recipes/${r.id}`} className={className} tabIndex={-1} aria-hidden>
+        {src ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={src} alt="" loading="lazy" />
+        ) : (
+          <span className="recipe-thumb-empty">🍽</span>
+        )}
+      </Link>
+    );
+  }
+
+  function favoriteStar(r: Recipe) {
+    return (
+      <button
+        onClick={() => patch(r.id, { isFavorite: !r.isFavorite })}
+        title={r.isFavorite ? "Unfavorite" : "Favorite"}
+        aria-label="toggle favorite"
+        style={{ background: "none", border: "none", cursor: "pointer", fontSize: "1.1em", flex: "none" }}
+      >
+        {r.isFavorite ? "★" : "☆"}
+      </button>
+    );
+  }
+
+  function renameForm(r: Recipe) {
+    return (
+      <>
+        <input
+          value={editName}
+          onChange={(e) => setEditName(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && saveRename(r.id)}
+          autoFocus
+          style={{ flex: 1, minWidth: 0 }}
+        />
+        <button onClick={() => saveRename(r.id)}>Save</button>
+        <button className="muted" onClick={() => setEditingId(null)}>
+          Cancel
+        </button>
+      </>
+    );
+  }
+
+  function recipeFacts(r: Recipe) {
+    return (
+      <>
+        <span>
+          {r.ingredients.length} ingredients ·{" "}
+          {yieldNoun(r.kind).toLowerCase()} {r.statedServings}
+          {cookTimeLabel(r) && ` · ${cookTimeLabel(r)}`}
+        </span>
+
+        {/* Shown only when somebody has said. A "not said" badge on every
+            unfiled row would be a permanent scold; the filter above is where
+            that backlog is worked through (§2d). */}
+        {r.category && (
+          <span className="recipe-category" title={categoryHint(r.category)}>
+            {categoryLabel(r.category)}
+          </span>
+        )}
+
+        {/* The staleness line the library was missing: the app has always held
+            this (a slot joins to its week) and never said it. Italic when never
+            cooked, because that is the row this whole screen exists to surface.
+
+            Only for what can be planned. A drink is never on a night (§2c), so
+            "Never cooked" would be a permanent fact about every row in the
+            section rather than a nudge about one. */}
+        {isPlannable(r.kind) && (
+          <span
+            title={r.lastCookedOn ? weekOfLabel(r.lastCookedOn) : undefined}
+            style={{ fontStyle: r.lastCookedOn ? "normal" : "italic" }}
+          >
+            {lastCookedLabel(r.lastCookedOn, thisMonday)}
+          </span>
+        )}
+      </>
+    );
+  }
+
+  function sourceLine(source: string | null) {
+    if (!source) return null;
+    return isSourceUrl(source) ? (
+      <div style={{ marginTop: 2 }}>
+        <a href={sourceHref(source)} target="_blank" rel="noreferrer" title={source}>
+          {sourceLabel(source)} ↗
+        </a>
+      </div>
+    ) : (
+      <div style={{ marginTop: 2, overflowWrap: "anywhere" }}>{source}</div>
+    );
+  }
+
   if (!recipes) return <p className="muted">Loading…</p>;
 
   return (
@@ -431,159 +564,125 @@ export default function RecipesPage() {
         </p>
       ) : (
         <>
-        {isPlannable(kind) && (
-          <div
-            style={{
-              display: "flex",
-              gap: 6,
-              alignItems: "center",
-              justifyContent: "flex-end",
-              margin: "12px 0",
-            }}
-          >
-            <label className="muted" htmlFor="recipe-sort">
-              Sort
-            </label>
-            <select
-              id="recipe-sort"
-              value={sort}
-              onChange={(e) => setSort(e.target.value as SortOrder)}
-            >
-              <option value="favorites">Favourites first</option>
-              <option value="leastRecent">Least recently cooked</option>
-            </select>
+        <div className="recipe-toolbar">
+          {/* Pressed toggles, like the section tabs above: two choices, both
+              visible, and the state is the attribute a screen reader reads. */}
+          <div role="group" aria-label="Layout" className="view-toggle">
+            <button aria-pressed={view === "list"} onClick={() => chooseView("list")}>
+              ☰ List
+            </button>
+            <button aria-pressed={view === "grid"} onClick={() => chooseView("grid")}>
+              ▦ Grid
+            </button>
           </div>
-        )}
-        {sorted.map((r) => (
-          <div className="card recipe-row" key={r.id}>
-            {/* Decorative: the recipe name beside it is the real link. */}
-            <Link
-              href={`/recipes/${r.id}`}
-              className="recipe-thumb"
-              tabIndex={-1}
-              aria-hidden
-            >
-              {recipeImageSrc(r) ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={recipeImageSrc(r)!} alt="" loading="lazy" />
-              ) : (
-                <span className="recipe-thumb-empty">🍽</span>
-              )}
-            </Link>
-
-            <div className="recipe-row-body">
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <button
-                onClick={() => patch(r.id, { isFavorite: !r.isFavorite })}
-                title={r.isFavorite ? "Unfavorite" : "Favorite"}
-                aria-label="toggle favorite"
-                style={{ background: "none", border: "none", cursor: "pointer", fontSize: "1.1em" }}
+          {isPlannable(kind) && (
+            <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <label className="muted" htmlFor="recipe-sort">
+                Sort
+              </label>
+              <select
+                id="recipe-sort"
+                value={sort}
+                onChange={(e) => setSort(e.target.value as SortOrder)}
               >
-                {r.isFavorite ? "★" : "☆"}
-              </button>
+                <option value="favorites">Favourites first</option>
+                <option value="leastRecent">Least recently cooked</option>
+              </select>
+            </span>
+          )}
+        </div>
 
-              {editingId === r.id ? (
-                <>
-                  <input
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && saveRename(r.id)}
-                    autoFocus
-                    style={{ flex: 1 }}
-                  />
-                  <button onClick={() => saveRename(r.id)}>Save</button>
-                  <button className="muted" onClick={() => setEditingId(null)}>
-                    Cancel
-                  </button>
-                </>
-              ) : (
-                <>
-                  <Link href={`/recipes/${r.id}`} style={{ flex: 1 }}>
-                    <strong>{r.name}</strong>
-                  </Link>
-                  <button
-                    className="muted"
-                    onClick={() => {
-                      setEditingId(r.id);
-                      setEditName(r.name);
-                    }}
-                  >
-                    Rename
-                  </button>
-                  <button className="muted" onClick={() => remove(r.id, r.name)}>
-                    Delete
-                  </button>
-                </>
-              )}
-            </div>
-
-            <div className="muted" style={{ marginTop: 4 }}>
-              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                <span>
-                  {r.ingredients.length} ingredients ·{" "}
-                  {yieldNoun(r.kind).toLowerCase()} {r.statedServings}
-                  {cookTimeLabel(r) && ` · ${cookTimeLabel(r)}`}
-                </span>
-
-                {/* Shown only when somebody has said. A "not said" badge on
-                    every unfiled row would be a permanent scold; the filter
-                    above is where that backlog is worked through (§2d). */}
-                {r.category && (
-                  <span className="recipe-category" title={categoryHint(r.category)}>
-                    {categoryLabel(r.category)}
-                  </span>
-                )}
-
-                {/* The staleness line the library was missing: the app has
-                    always held this (a slot joins to its week) and never said
-                    it. Italic when never cooked, because that is the row this
-                    whole screen exists to surface.
-
-                    Only for what can be planned. A drink is never on a night
-                    (§2c), so "Never cooked" would be a permanent fact about
-                    every row in the section rather than a nudge about one. */}
-                {isPlannable(r.kind) && (
-                  <span
-                    title={r.lastCookedOn ? weekOfLabel(r.lastCookedOn) : undefined}
-                    style={{ fontStyle: r.lastCookedOn ? "normal" : "italic" }}
-                  >
-                    {lastCookedLabel(r.lastCookedOn, thisMonday)}
-                  </span>
-                )}
-
-                {plan && isPlannable(r.kind) && (
-                  <span style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}>
-                    {added[r.id] ? (
-                      <em>{added[r.id]}</em>
-                    ) : (
-                      <AddToPlan
-                        defaultDay={nextEmptyDay()}
-                        onAdd={(day) => addToPlan(r.id, day)}
-                      />
+        {view === "grid" ? (
+          // Wider than the reading column, the way the plan calendar is, so
+          // three or four cards fit a row without each one being squeezed.
+          <div className="recipe-grid-page">
+            <div className="recipe-grid">
+              {sorted.map((r) => (
+                <div className="card recipe-cell" key={r.id}>
+                  {thumb(r, "recipe-cell-thumb")}
+                  <div className="recipe-cell-title">
+                    {favoriteStar(r)}
+                    {editingId === r.id ? renameForm(r) : (
+                      <Link href={`/recipes/${r.id}`} style={{ flex: 1, minWidth: 0 }}>
+                        <strong>{r.name}</strong>
+                      </Link>
                     )}
-                  </span>
-                )}
-              </div>
-
-              {r.source &&
-                (isSourceUrl(r.source) ? (
-                  <div style={{ marginTop: 2 }}>
-                    <a
-                      href={sourceHref(r.source)}
-                      target="_blank"
-                      rel="noreferrer"
-                      title={r.source}
-                    >
-                      {sourceLabel(r.source)} ↗
-                    </a>
                   </div>
-                ) : (
-                  <div style={{ marginTop: 2, overflowWrap: "anywhere" }}>{r.source}</div>
-                ))}
-            </div>
+                  <div className="muted recipe-cell-meta">
+                    <div className="recipe-cell-facts">{recipeFacts(r)}</div>
+                    {sourceLine(r.source)}
+                  </div>
+                  {/* Actions last, pinned to the bottom of the cell so a row of
+                      cards lines its buttons up whatever the names' lengths. */}
+                  <div className="recipe-cell-actions">
+                    {plan && isPlannable(r.kind) && (
+                      <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        {added[r.id] ? (
+                          <em className="muted">{added[r.id]}</em>
+                        ) : (
+                          <AddToPlan defaultDay={nextEmptyDay()} onAdd={(day) => addToPlan(r.id, day)} />
+                        )}
+                      </span>
+                    )}
+                    {editingId !== r.id && (
+                      <span style={{ marginLeft: "auto", display: "flex" }}>
+                        <button className="muted" onClick={() => startRename(r)}>
+                          Rename
+                        </button>
+                        <button className="muted" onClick={() => remove(r.id, r.name)}>
+                          Delete
+                        </button>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
-        ))}
+        ) : (
+          sorted.map((r) => (
+            <div className="card recipe-row" key={r.id}>
+              {thumb(r, "recipe-thumb")}
+
+              <div className="recipe-row-body">
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  {favoriteStar(r)}
+                  {editingId === r.id ? (
+                    renameForm(r)
+                  ) : (
+                    <>
+                      <Link href={`/recipes/${r.id}`} style={{ flex: 1 }}>
+                        <strong>{r.name}</strong>
+                      </Link>
+                      <button className="muted" onClick={() => startRename(r)}>
+                        Rename
+                      </button>
+                      <button className="muted" onClick={() => remove(r.id, r.name)}>
+                        Delete
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                <div className="muted" style={{ marginTop: 4 }}>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    {recipeFacts(r)}
+                    {plan && isPlannable(r.kind) && (
+                      <span style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}>
+                        {added[r.id] ? (
+                          <em>{added[r.id]}</em>
+                        ) : (
+                          <AddToPlan defaultDay={nextEmptyDay()} onAdd={(day) => addToPlan(r.id, day)} />
+                        )}
+                      </span>
+                    )}
+                  </div>
+                  {sourceLine(r.source)}
+                </div>
+              </div>
+            </div>
+          ))
+        )}
         </>
       )}
     </>
