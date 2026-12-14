@@ -34,6 +34,9 @@ src/lib/                  Core logic:
   fetchPage.ts              guarded server-side fetch of a recipe page (§1)
   importRecipe.ts           parse HTML + download photo → saved draft (§1, §2b)
   image.ts                  download a recipe photo, private-network guarded (§2b)
+  pageSnapshot.ts           self-contained copy of a source page, assets inlined (§2b)
+  snapshotView.ts           the sandboxed policy and banner a saved copy is served with
+  recipeSnapshot.ts         make and store a recipe's saved copy (§2b)
   durations.ts              cook times out of a step, for the timers (§2)
   recipeKind.ts             dinner / side / dessert / drink, and what each
                             one may do: the library's sections (§2c)

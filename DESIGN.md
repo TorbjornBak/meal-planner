@@ -92,6 +92,37 @@ list → tick it off in the store → log what you paid → watch weekly spend.
   pasted URL nor a page-declared image URL can be used to probe the host's own
   network. The bookmarklet enters through this same guarded URL path.
 
+### Saved copy of the source page
+
+- **Every imported recipe keeps a copy of the page it came from**, as it looked
+  the day it was saved, so the recipe's original presentation survives the
+  source site moving, rewriting or deleting it. Reached from the cooking view
+  ("Saved copy"), next to the live "View original" link.
+- **Self-contained.** The page's stylesheets, photos and web fonts are fetched
+  once and inlined into it; scripts, frames and trackers are removed. Viewing a
+  saved copy never contacts the source site. Large photos are recompressed, only
+  one format of each font is kept, and a page's assets are capped (8 MB of
+  images, 3 MB of styles and fonts) so a page full of "more recipes" thumbnails
+  can't grow without bound — most copies are 1–5 MB.
+- **Made after the import answers**, so it never slows down or fails an import.
+  A recipe without one (imported before this, or whose copy failed) offers
+  "Save a copy of the page", which uses the HTML stored at import if there is
+  any and otherwise fetches the page — so it only works while the source site
+  still has the page and its pictures.
+- **Built in, not handed to a read-later service.** Readers like wallabag keep
+  an extracted article, not the page, and recipe cards are exactly what
+  extraction tends to drop; and every asset download here goes through the same
+  private-network guard as the rest of §2b.
+- **Served sandboxed.** A saved copy is another site's HTML on this app's
+  origin, so it is served under its own Content-Security-Policy — `sandbox`
+  with scripting off and an opaque origin, `default-src 'none'`, `data:` only —
+  so whatever survives the stripping can neither run, read the session, nor load
+  anything.
+- **Best-effort fidelity.** Pages that build themselves with JavaScript (fonts
+  or images added by script) are saved as their HTML stands; the bookmarklet's
+  captured HTML is the better copy for those. Not included in the recipe JSON
+  export; it is in the database backup (§11).
+
 ## 2c. Kinds — sections in the library
 
 - The library holds **dinners, sides, desserts and drinks**, in sections you
@@ -515,6 +546,10 @@ list → tick it off in the store → log what you paid → watch weekly spend.
 - **Recipe** — name, kind (dinner / side / dessert / drink, §2c), category (what it's made of,
   nullable, §2d), source, stated servings, tags/favorite flag, ingredient lines,
   and an optional photo (bytes + MIME type, plus the URL it came from).
+- **RecipeSnapshot** — the saved, self-contained copy of a recipe's source page
+  (§2b): the HTML, the URL it was made from, when, and how many of its assets
+  were and weren't saved. One per recipe, in its own table so recipe queries
+  never carry it.
 - **Ingredient line** — name, quantity, unit (belongs to a Recipe).
 - **WeekPlan** — week identifier + its dinner slots. Each slot pins a Recipe to a night
   (with an optional per-slot servings override and an ordering position); a night may

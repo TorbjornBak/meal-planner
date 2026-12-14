@@ -129,6 +129,8 @@ model Recipe {
   tags                String[]         @default([])
   ingredients         IngredientLine[]
   dinnerSlots         DinnerSlot[]
+  /// The saved, self-contained copy of the source page (§2b), if one was made.
+  snapshot            RecipeSnapshot?
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
 
@@ -136,6 +138,33 @@ model Recipe {
   @@index([isFavorite])
   @@index([kind])
   @@index([category])
+  @@index([householdId])
+}
+
+/// A self-contained copy of the page a recipe was imported from — styles,
+/// photos and fonts inlined, scripts removed (src/lib/pageSnapshot.ts) — so the
+/// page as it looked when it was saved outlives the source site moving or
+/// deleting it (§2b).
+///
+/// Its own table rather than a column on Recipe: a snapshot is megabytes, and
+/// every existing `prisma.recipe` query would otherwise have to remember to
+/// omit it. Here it is only ever loaded by the one route that serves it.
+model RecipeSnapshot {
+  recipeId      String   @id
+  /// Carried so the composite foreign key below can prove the snapshot and
+  /// its recipe belong to the same household, like DinnerSlot does.
+  householdId   String
+  recipe        Recipe   @relation(fields: [recipeId, householdId], references: [id, householdId], onDelete: Cascade)
+  html          String
+  /// The page the copy was made from, after redirects.
+  sourceUrl     String?
+  /// Assets pulled into the copy, and those that couldn't be — shown so a
+  /// half-styled copy explains itself.
+  assetsInlined Int      @default(0)
+  assetsMissing Int      @default(0)
+  capturedAt    DateTime @default(now())
+
+  @@unique([recipeId, householdId])
   @@index([householdId])
 }
 
