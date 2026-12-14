@@ -1,6 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { isValidCaptureToken } from "@/lib/auth";
 import { createRecipeFromHtml } from "@/lib/importRecipe";
+import { trySaveRecipeSnapshot } from "@/lib/recipeSnapshot";
 import { MAX_PAGE_BYTES } from "@/lib/fetchPage";
 
 // POST /api/capture — bookmarklet capture (§1). The browser (where you're
@@ -59,6 +60,14 @@ export async function POST(req: Request) {
     body.html,
     body.url ?? null,
   );
+
+  // The saved copy of the page (§2b), made after answering — see
+  // /api/import. The captured HTML is what the browser had rendered, which
+  // is the better copy for script-built pages than any server fetch.
+  const householdId = body.householdId!;
+  const html = body.html;
+  const pageUrl = typeof body.url === "string" ? body.url : null;
+  after(() => trySaveRecipeSnapshot(householdId, recipe.id, html, pageUrl));
 
   return NextResponse.json({ id: recipe.id, name: recipe.name }, { headers: CORS });
 }

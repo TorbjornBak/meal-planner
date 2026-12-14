@@ -8,6 +8,7 @@ import { categoryHint, categoryLabel } from "@/lib/recipeCategory";
 import { requireHouseholdContext } from "@/lib/currentUser";
 import { CookingMode } from "./CookingMode";
 import { Method } from "./Method";
+import { SavedCopy } from "./SavedCopy";
 
 // Recipe cooking view (§2) — ingredients + method, rendered for use at the
 // stove, with a link back to the original source if we have one.
@@ -60,7 +61,11 @@ export default async function RecipeDetailPage({
     // The photo is fetched by the browser from its own endpoint; no need to
     // drag its bytes (or the captured page HTML) through the render.
     omit: OMIT_RECIPE_BLOBS,
-    include: { ingredients: { orderBy: { position: "asc" } } },
+    include: {
+      ingredients: { orderBy: { position: "asc" } },
+      // Only whether there's a saved copy, and from when — never its HTML.
+      snapshot: { select: { capturedAt: true } },
+    },
   });
   if (!recipe) notFound();
 
@@ -132,6 +137,11 @@ export default async function RecipeDetailPage({
             </a>
           </>
         ) : null}
+        <SavedCopy
+          recipeId={recipe.id}
+          capturedAt={recipe.snapshot?.capturedAt.toISOString() ?? null}
+          canCreate={Boolean(recipe.source)}
+        />
       </p>
 
       {(recipe.bookTitle || recipe.bookAuthor || recipe.bookPage) && <p>

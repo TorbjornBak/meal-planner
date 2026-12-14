@@ -1,7 +1,8 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { fetchPageHtml } from "@/lib/fetchPage";
 import { parseRecipeHtml } from "@/lib/html";
 import { createRecipeFromHtml } from "@/lib/importRecipe";
+import { trySaveRecipeSnapshot } from "@/lib/recipeSnapshot";
 import { currentHouseholdContext } from "@/lib/currentUser";
 
 // POST /api/import — paste-a-URL import (§1, the fast path). Session-protected
@@ -54,5 +55,12 @@ export async function POST(req: Request) {
     page.finalUrl,
     draft,
   );
+
+  // The saved copy of the page (§2b) pulls in every stylesheet and photo it
+  // uses, which can take a while; do it after answering, so you're on the
+  // edit page reviewing the draft while it happens.
+  const householdId = context.household.id;
+  after(() => trySaveRecipeSnapshot(householdId, recipe.id, page.html, page.finalUrl));
+
   return NextResponse.json({ id: recipe.id, name: recipe.name }, { status: 201 });
 }

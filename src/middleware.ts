@@ -109,7 +109,13 @@ function isPublic(pathname: string): boolean {
  * duplicate identical header value is harmless either way.
  */
 function ownsItsCsp(pathname: string): boolean {
-  return /^\/api\/trips\/[^/]+\/receipt$/.test(pathname);
+  return (
+    /^\/api\/trips\/[^/]+\/receipt$/.test(pathname) ||
+    // A recipe's saved page copy is somebody else's HTML served from this
+    // origin; it carries its own sandboxed, data:-only policy
+    // (src/lib/snapshotView.ts) for the same reason.
+    /^\/api\/recipes\/[^/]+\/snapshot$/.test(pathname)
+  );
 }
 
 export async function middleware(req: NextRequest) {
